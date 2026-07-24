@@ -62,8 +62,11 @@ const syncUserUpdated = inngest.createFunction(
 
 // Inngets Function to save workspace data to a database
 const syncWorkspaceCreation = inngest.createFunction(
-    { id: 'sync-workspace-from-clerk' },
-    { event: 'clerk/organization.created' },
+    {
+        id: 'sync-workspace-from-clerk',
+        triggers: [{ event: 'clerk/organization.created' }]
+    },
+
     async ({ event }) => {
         const { data } = event;
         await prisma.workspace.create({
@@ -89,10 +92,13 @@ const syncWorkspaceCreation = inngest.createFunction(
 
 // Inngest Function to update workspace data in database
 const syncWorkspaceUpdation = inngest.createFunction(
-    { id: 'update-workspace-from-clerk' },
-    { event: 'clerk/organization.updated' },
+    {
+        id: 'update-workspace-from-clerk',
+        triggers: [{ event: 'clerk/organization.updated' }]
+    },
+
     async ({ event }) => {
-        const {data} = event;
+        const { data } = event;
         await prisma.workspace.update({
             where: {
                 id: data.id,
@@ -108,10 +114,13 @@ const syncWorkspaceUpdation = inngest.createFunction(
 
 // Inngets Function to delete worksapce from database
 const syncWorkspaceDeletion = inngest.createFunction(
-    { id: 'delete-workspace-from-clerk' },
-    { event: 'clerk/organization.deleted' },
+    {
+        id: 'delete-workspace-from-clerk',
+        triggers: [{ event: 'clerk/organization.deleted' }]
+    },
+
     async ({ event }) => {
-        const {data} = event;
+        const { data } = event;
         await prisma.workspace.update({
             where: {
                 id: data.id,
@@ -122,10 +131,13 @@ const syncWorkspaceDeletion = inngest.createFunction(
 
 // Inngest Function to save workspace member data to a database
 const syncWorkspaceMemberCreation = inngest.createFunction(
-    { id: 'sync-workspace-member-from-clerk' },
-    { event: 'clerk/organizationInvitation.updated' },
+    {
+        id: 'sync-workspace-member-from-clerk',
+        triggers: [{ event: 'clerk/organizationInvitation.updated' }]
+    },
+
     async ({ event }) => {
-        const {data} = event;
+        const { data } = event;
         await prisma.workspaceMember.update({
             data: {
                 userId: data.user_id,
@@ -138,8 +150,8 @@ const syncWorkspaceMemberCreation = inngest.createFunction(
 
 // Create an empty array where we'll export future Inngest functions
 export const functions = [
-    syncUserCreation, 
-    syncUserDeletion, 
+    syncUserCreation,
+    syncUserDeletion,
     syncUserUpdated,
     syncWorkspaceCreation,
     syncWorkspaceUpdation,

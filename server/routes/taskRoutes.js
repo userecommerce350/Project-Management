@@ -1,5 +1,5 @@
 import express from "express"
-import { createTask, deleteTask, updateTask } from "../controllers/testController.js"
+import { createTask, deleteTask, updateTask } from "../controllers/teskController.js"
 
 const taskRouter = express.Router()
 

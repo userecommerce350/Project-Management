@@ -1,5 +1,6 @@
 import { Inngest } from "inngest";
 import prisma from "../config/prisma.js";
+import sendEmail from "../config/nodemailer.js";
 
 // Create a client to send and receive events
 export const inngest = new Inngest({ id: "project-management" });
@@ -157,176 +158,87 @@ const sendTaskAssignmentEmail = inngest.createFunction(
     async ({ event, step }) => {
         const { taskId, origin } = event.data;
 
-        const task = await prisma.task.findUnique({
-            where: { id: taskId },
-            include: { assignee: true, project: true }
-        })
+        const task = await step.run('fetch-task', async () => {
+            return prisma.task.findUnique({
+                where: { id: taskId },
+                include: { assignee: true, project: true },
+            });
+        });
 
-        try {
+        if (!task) {
+            console.error("Task not found for assignment email:", taskId);
+            return { skipped: true };
+        }
+
+        await step.run('send-assignment-email', async () => {
             await sendEmail({
                 to: task.assignee.email,
                 subject: `New Task Assignment in ${task.project.name}`,
                 body: `
     <div style="max-width: 600px;">
         <h2>Hi ${task.assignee.name},</h2>
-
-        <p style="font-size: 16px;">
-            You've been assigned a new task:
-        </p>
-
-        <p
-            style="
-                font-size: 18px;
-                font-weight: bold;
-                color: #007bff;
-                margin: 8px 0;
-            "
-        >
+        <p style="font-size: 16px;">You've been assigned a new task:</p>
+        <p style="font-size: 18px; font-weight: bold; color: #007bff; margin: 8px 0;">
             ${task.title}
         </p>
-
-        <div
-            style="
-                border: 1px solid #ddd;
-                padding: 12px 16px;
-                border-radius: 6px;
-                margin-bottom: 30px;
-            "
-        >
-            <p style="margin: 6px 0;">
-                <strong>Description:</strong> ${task.description}
-            </p>
-
-            <p style="margin: 6px 0;">
-                <strong>Due Date:</strong>
-                ${new Date(task.due_date).toLocaleDateString()}
-            </p>
+        <div style="border: 1px solid #ddd; padding: 12px 16px; border-radius: 6px; margin-bottom: 30px;">
+            <p style="margin: 6px 0;"><strong>Description:</strong> ${task.description}</p>
+            <p style="margin: 6px 0;"><strong>Due Date:</strong> ${new Date(task.due_date).toLocaleDateString()}</p>
         </div>
-
-        <a
-            href="${origin}"
-            style="
-                display: inline-block;
-                background-color: #007bff;
-                padding: 12px 24px;
-                border-radius: 5px;
-                color: #fff;
-                font-weight: 600;
-                font-size: 16px;
-                text-decoration: none;
-            "
-        >
+        <a href="${origin}" style="display: inline-block; background-color: #007bff; padding: 12px 24px; border-radius: 5px; color: #fff; font-weight: 600; font-size: 16px; text-decoration: none;">
             View Task
         </a>
-
-        <p
-            style="
-                margin-top: 20px;
-                font-size: 14px;
-                color: #6c757d;
-            "
-        >
+        <p style="margin-top: 20px; font-size: 14px; color: #6c757d;">
             Please make sure to review and complete it before the due date.
         </p>
-    </div>
-`,
+    </div>`,
             });
-
-            console.log("Assignment email sent.");
-        } catch (err) {
-            console.error("Failed to send assignment email:", err);
-        }
+        });
+        console.log("Assignment email sent.");
 
         const dueDate = new Date(task.due_date);
         if (dueDate > new Date()) {
             await step.sleepUntil("wait-for-the-due-date", dueDate);
 
-
-            await step.run('check-if-task-is-completed', async () => {
-                const task = await prisma.task.findUnique({
+            // FIXED: flattened — no step.run nested inside step.run
+            const stillOpenTask = await step.run('check-if-task-is-completed', async () => {
+                return prisma.task.findUnique({
                     where: { id: taskId },
-                    include: { assignee: true, project: true }
-                })
+                    include: { assignee: true, project: true },
+                });
+            });
 
-                if (!task) return;
-
-                if (task.status !== "DONE") {
-                    await step.run('send-task-reminder-mail', async () => {
-                        await sendEmail({
-                            to: task.assignee.email,
-                            subject: `Reminder for ${task.project.name}`,
-                            body: `
+            if (stillOpenTask && stillOpenTask.status !== "DONE") {
+                await step.run('send-task-reminder-mail', async () => {
+                    await sendEmail({
+                        to: stillOpenTask.assignee.email,
+                        subject: `Reminder for ${stillOpenTask.project.name}`,
+                        body: `
     <div style="max-width: 600px;">
-        <h2>Hi ${task.assignee.name},</h2>
-
-        <p style="font-size: 16px;">
-            You have a task due in ${task.project.name}:
+        <h2>Hi ${stillOpenTask.assignee.name},</h2>
+        <p style="font-size: 16px;">You have a task due in ${stillOpenTask.project.name}:</p>
+        <p style="font-size: 18px; font-weight: bold; color: #007bff; margin: 8px 0;">
+            ${stillOpenTask.title}
         </p>
-
-        <p
-            style="
-                font-size: 18px;
-                font-weight: bold;
-                color: #007bff;
-                margin: 8px 0;
-            "
-        >
-            ${task.title}
-        </p>
-
-        <div
-            style="
-                border: 1px solid #ddd;
-                padding: 12px 16px;
-                border-radius: 6px;
-                margin-bottom: 30px;
-            "
-        >
-            <p style="margin: 6px 0;">
-                <strong>Description:</strong>
-                ${task.description}
-            </p>
-
-            <p style="margin: 6px 0;">
-                <strong>Due Date:</strong>
-                ${new Date(task.due_date).toLocaleDateString()}
-            </p>
+        <div style="border: 1px solid #ddd; padding: 12px 16px; border-radius: 6px; margin-bottom: 30px;">
+            <p style="margin: 6px 0;"><strong>Description:</strong> ${stillOpenTask.description}</p>
+            <p style="margin: 6px 0;"><strong>Due Date:</strong> ${new Date(stillOpenTask.due_date).toLocaleDateString()}</p>
         </div>
-
-        <a
-            href="${origin}"
-            style="
-                display: inline-block;
-                background-color: #007bff;
-                padding: 12px 24px;
-                border-radius: 5px;
-                color: #fff;
-                font-weight: 600;
-                font-size: 16px;
-                text-decoration: none;
-            "
-        >
+        <a href="${origin}" style="display: inline-block; background-color: #007bff; padding: 12px 24px; border-radius: 5px; color: #fff; font-weight: 600; font-size: 16px; text-decoration: none;">
             View Task
         </a>
-
-        <p
-            style="
-                margin-top: 20px;
-                font-size: 14px;
-                color: #6c757d;
-            "
-        >
+        <p style="margin-top: 20px; font-size: 14px; color: #6c757d;">
             Please make sure to review and complete it before the due date.
         </p>
-    </div>
-`,
-                        })
-                    })
-                }
-            })
+    </div>`,
+                    });
+                });
+            }
         }
+
+        return { sent: true };
     }
-)
+);
 
 // Create an empty array where we'll export future Inngest functions
 export const functions = [

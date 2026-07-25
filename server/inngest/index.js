@@ -162,10 +162,11 @@ const sendTaskAssignmentEmail = inngest.createFunction(
             include: { assignee: true, project: true }
         })
 
-        await sendEmail({
-            to: task.assignee.email,
-            subject: `New Task Assignment in ${task.project.name}`,
-            body: `
+        try {
+            await sendEmail({
+                to: task.assignee.email,
+                subject: `New Task Assignment in ${task.project.name}`,
+                body: `
     <div style="max-width: 600px;">
         <h2>Hi ${task.assignee.name},</h2>
 
@@ -229,10 +230,17 @@ const sendTaskAssignmentEmail = inngest.createFunction(
         </p>
     </div>
 `,
-        })
+            });
 
-        if (new Date(task.due_date).toLocaleDateString() !== new Date().toDateString()) {
-            await step.sleepUntil('wait-for-the-due-date', new Date(task.due_date));
+            console.log("Assignment email sent.");
+        } catch (err) {
+            console.error("Failed to send assignment email:", err);
+        }
+
+        const dueDate = new Date(task.due_date);
+        if (dueDate > new Date()) {
+            await step.sleepUntil("wait-for-the-due-date", dueDate);
+
 
             await step.run('check-if-task-is-completed', async () => {
                 const task = await prisma.task.findUnique({

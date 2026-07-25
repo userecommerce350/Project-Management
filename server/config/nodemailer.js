@@ -3,7 +3,7 @@ const nodemailer = require("nodemailer");
 
 // Create a transporter using SMTP
 const transporter = nodemailer.createTransport({
-    host: "smtp.example.com",
+    host: "smtp-relay.brevo.com",
     port: 587,
     auth: {
         user: process.env.SMTP_USER,
@@ -16,7 +16,7 @@ const sendEmail = async ({to, subject, boby}) => {
         from: process.env.SENDER_EMAIL, 
         to, 
         subject,
-        html: boby, 
+        html: body, 
     });
     return response
 }

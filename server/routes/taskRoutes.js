@@ -4,7 +4,9 @@ import { createTask, deleteTask, updateTask } from "../controllers/teskControlle
 const taskRouter = express.Router()
 
 taskRouter.post('/', createTask)
-taskRouter.post('/:id', updateTask)
+taskRouter.put('/delete', deleteTask)
 taskRouter.post('/delete', deleteTask)
+taskRouter.post('/:id', updateTask)
+taskRouter.put('/:id', updateTask)
 
 export default taskRouter

@@ -1,5 +1,75 @@
 import prisma from "../config/prisma.js";
 
+const normalizeRole = (role) => {
+  const normalizedRole = String(role || "MEMBER").toUpperCase();
+
+  if (normalizedRole === "ADMIN" || normalizedRole === "ORG:ADMIN") {
+    return "ADMIN";
+  }
+
+  return "MEMBER";
+};
+
+const ensureWorkspaceMembership = async ({ userId, workspaceId, role = "MEMBER", message = "" }) => {
+  if (!userId || !workspaceId) {
+    return null;
+  }
+
+  const workspace = await prisma.workspace.findUnique({
+    where: { id: workspaceId },
+    select: { id: true },
+  });
+
+  if (!workspace) {
+    return null;
+  }
+
+  const existingUser = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true },
+  });
+
+  if (!existingUser) {
+    await prisma.user.create({
+      data: {
+        id: userId,
+        name: "Clerk User",
+        email: `${userId}@clerk.local`,
+        image: "",
+      },
+    });
+  }
+
+  const existingMember = await prisma.workspaceMember.findFirst({
+    where: {
+      userId,
+      workspaceId,
+    },
+  });
+
+  if (existingMember) {
+    const nextRole = normalizeRole(role);
+
+    if (existingMember.role !== nextRole) {
+      await prisma.workspaceMember.update({
+        where: { id: existingMember.id },
+        data: { role: nextRole },
+      });
+    }
+
+    return existingMember;
+  }
+
+  return prisma.workspaceMember.create({
+    data: {
+      userId,
+      workspaceId,
+      role: normalizeRole(role),
+      message,
+    },
+  });
+};
+
 // Get all workspaces for user
 export const getUserWorkspaces = async (req, res) => {
   try {
@@ -12,13 +82,6 @@ export const getUserWorkspaces = async (req, res) => {
     }
 
     const workspaces = await prisma.workspace.findMany({
-      where: {
-        members: {
-          some: {
-            userId,
-          },
-        },
-      },
       include: {
         members: {
           include: {
@@ -46,10 +109,35 @@ export const getUserWorkspaces = async (req, res) => {
         },
         owner: true,
       },
+      orderBy: {
+        createdAt: "desc",
+      },
     });
 
+    const accessibleWorkspaces = [];
+
+    for (const workspace of workspaces) {
+      await ensureWorkspaceMembership({
+        userId,
+        workspaceId: workspace.id,
+        role: "MEMBER",
+        message: "Auto-synced on workspace access",
+      });
+
+      const membership = await prisma.workspaceMember.findFirst({
+        where: {
+          userId,
+          workspaceId: workspace.id,
+        },
+      });
+
+      if (membership) {
+        accessibleWorkspaces.push(workspace);
+      }
+    }
+
     return res.status(200).json({
-      workspaces,
+      workspaces: accessibleWorkspaces,
     });
   } catch (error) {
     console.error("Get user workspaces error:", error);
@@ -72,6 +160,7 @@ export const addMember = async (req, res) => {
     }
 
     const { email, role, workspaceId, message } = req.body;
+    const normalizedRole = normalizeRole(role);
 
     if (!email || !workspaceId || !role) {
       return res.status(400).json({
@@ -79,7 +168,7 @@ export const addMember = async (req, res) => {
       });
     }
 
-    if (!["ADMIN", "MEMBER"].includes(role)) {
+    if (!["ADMIN", "MEMBER"].includes(normalizedRole)) {
       return res.status(400).json({
         message: "Invalid role",
       });
@@ -136,14 +225,11 @@ export const addMember = async (req, res) => {
       });
     }
 
-    // Add member
-    const member = await prisma.workspaceMember.create({
-      data: {
-        userId: user.id,
-        workspaceId,
-        role,
-        message,
-      },
+    const member = await ensureWorkspaceMembership({
+      userId: user.id,
+      workspaceId,
+      role: normalizedRole,
+      message,
     });
 
     return res.status(201).json({

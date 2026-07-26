@@ -1,12 +1,12 @@
 import { useState } from "react";
 import { Mail, UserPlus } from "lucide-react";
 import { useSelector } from "react-redux";
-import { useOrganization } from "@clerk/react";
+import { useOrganization } from "@clerk/clerk-react";
 import toast from "react-hot-toast";
 
 const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
 
-    const {organization} = useOrganization()
+    const { organization } = useOrganization()
 
     const currentWorkspace = useSelector((state) => state.workspace?.currentWorkspace || null);
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -17,19 +17,43 @@ const InviteMemberDialog = ({ isDialogOpen, setIsDialogOpen }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        setIsSubmitting(true);
+
+        if (isSubmitting) return;
+
+        if (!organization) {
+            return toast.error("Organization is not loaded.");
+        }
+
+        if (!formData.email?.trim()) {
+            return toast.error("Please enter a valid email address.");
+        }
+
         try {
-            await organization.inviteMember({emailAddress: formData.email, role: formData.role})
-            toast.success("Invitation send successfully!");
-            setIsDialogOpen(false)
+            setIsSubmitting(true);
+
+            await organization.inviteMember({
+                emailAddress: formData.email.trim(),
+                role: formData.role,
+            });
+
+            toast.success("Invitation sent successfully!");
+
+            setFormData({
+                email: "",
+                role: "org:member", // Change to your default role if different
+            });
+
+            setIsDialogOpen(false);
         } catch (error) {
-            console.log(error)
-            toast.error(error?.response?.data?.message || error.message)
-        }finally {
-            setIsSubmitting(false)
+            console.error("Invitation Error:", error);
+
+            const message = error?.errors?.[0]?.longMessage || error?.errors?.[0]?.message || error?.message || "Failed to send invitation.";
+
+            toast.error(message);
+        } finally {
+            setIsSubmitting(false);
         }
     };
-
     if (!isDialogOpen) return null;
 
     return (

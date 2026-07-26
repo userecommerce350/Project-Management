@@ -5,15 +5,15 @@ import { Outlet } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { loadTheme } from '../features/themeSlice'
 import { Loader2Icon } from 'lucide-react'
-import {useUser, SignIn, useAuth, CreateOrganization} from '@clerk/react'
+import { useUser, SignIn, useAuth, CreateOrganization } from '@clerk/clerk-react'
 import { fetchWorkspaces } from '../features/workspaceSlice'
 
 const Layout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false)
     const { loading, workspaces } = useSelector((state) => state.workspace)
     const dispatch = useDispatch();
-    const {user, isLoaded} = useUser();
-    const {getToken} = useAuth()
+    const { user, isLoaded } = useUser();
+    const { getToken } = useAuth()
 
     // Initial load of theme
     useEffect(() => {
@@ -23,7 +23,7 @@ const Layout = () => {
     // Initial load of workspaces
     useEffect(() => {
         if (isLoaded && user && workspaces.length === 0) {
-            dispatch(fetchWorkspaces({getToken}))
+            dispatch(fetchWorkspaces({ getToken }))
         }
     }, [user, isLoaded])
 
@@ -41,7 +41,7 @@ const Layout = () => {
         </div>
     )
 
-    if (user && workspaces.length === 0) {
+    if (!user && workspaces.length === 0) {
         return (
             <div className='min-h-screen flex justify-center items-center'>
                 <CreateOrganization />
